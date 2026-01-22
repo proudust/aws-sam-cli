@@ -196,6 +196,9 @@ class Container:
         if self.is_created():
             raise RuntimeError("This container already exists. Cannot create again.")
 
+        # Set network_mode to "host" if network_id is "host"
+        network_mode = "host" if self._network_id == "host" else None
+
         _volumes = {}
 
         if self._host_dir:
@@ -247,15 +250,17 @@ class Container:
         if self._env_vars:
             kwargs["environment"] = self._env_vars
 
-        kwargs["ports"] = {self.RAPID_PORT_CONTAINER: (self._container_host_interface, self.rapid_port_host)}
+        # When using network_mode="host", port mapping is not supported
+        if network_mode != "host":
+            kwargs["ports"] = {self.RAPID_PORT_CONTAINER: (self._container_host_interface, self.rapid_port_host)}
 
-        if self._exposed_ports:
-            kwargs["ports"].update(
-                {
-                    container_port: (self._container_host_interface, host_port)
-                    for container_port, host_port in self._exposed_ports.items()
-                }
-            )
+            if self._exposed_ports:
+                kwargs["ports"].update(
+                    {
+                        container_port: (self._container_host_interface, host_port)
+                        for container_port, host_port in self._exposed_ports.items()
+                    }
+                )
 
         if self._entrypoint:
             kwargs["entrypoint"] = self._entrypoint
@@ -269,6 +274,9 @@ class Container:
 
         if self._labels:
             kwargs["labels"] = self._labels
+
+        if network_mode:
+            kwargs["network_mode"] = network_mode
 
         # Make tmp dir on the host before container creation to avoid permission issues
         if self._mount_with_write and self._host_tmp_dir and not os.path.exists(self._host_tmp_dir):
